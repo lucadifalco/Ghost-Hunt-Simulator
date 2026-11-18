@@ -13,6 +13,9 @@
 
 struct Building {
     int penis;
+    struct Van* van;
+    //i made a change for git
+    
 };
 struct Room {
     int penis;
