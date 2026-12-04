@@ -22,7 +22,7 @@ int main(int argc, char* argv[])
         printf("Load failed: %s\n", c_strerror(rc));
         return 1;
     }
-    // building_print(&building);
+    building_print(&building);
     // building_cleanup(&building);
     return 0;
 }

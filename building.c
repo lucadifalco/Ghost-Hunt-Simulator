@@ -1,13 +1,13 @@
 #include "defs.h"
 #include "building.h"
 #include <string.h>
+#include <stdlib.h>
 
 int  building_load(struct Building* building, const char* path) {
     FILE* fd;
     // open file in read binary mode ("rb")
     fd = fopen(path, "rb");
     if (!fd) {
-        printf("ERROR: Could not open file\n");
         return C_ERR_IO;
     }
 
@@ -18,33 +18,127 @@ int  building_load(struct Building* building, const char* path) {
 
     fread(header, sizeof(header), 1, fd);
     if (strncmp(header, "BLDG", 4) != 0) {
-        printf("Yikes... first four characters don't match 'BLDG'\n");
         fclose(fd);
         return C_ERR_BAD_INPUT;
     }
 
-    for (int i = 0; i < 16; i++) {
-        printf("%02X\n", (unsigned char)header[i]);
-    }
-
     // extract necessary info
     building->entry_room = header[5];
-    printf("Entry room: %d\n", building->entry_room); //should be 0
     building->room_count = (header[6] | (header[7] << 8));
-    printf("%d, %d\n", header[6], header[7]);
-    printf("Room count: %d\n", building->room_count); //should be 4
+    if (building->room_count>32 || building->room_count<=0 || building->entry_room>=building->room_count) {
+        return C_ERR_BAD_INPUT;
+    }
+
+    for (int b=0; b<building->room_count; ++b) {
+        fread(&((building->room_array[b]).name), 24, 1, fd); //working
+
+        uint32_t connection_field;
+        fread(&connection_field, sizeof(uint32_t), 1, fd); //read connections field
+        for (int i = 0; i < 32; ++i) {
+            if ((connection_field & (1 << i)) != 0) {
+                building->room_array[b].connections[i] = 1;
+            }
+            else {
+                building->room_array[b].connections[i] = 0;
+            }
+        }
+    }
+
     // close the file
     fclose(fd);
 
-    return C_OK; //will change later to C_OK
+    return C_OK;
 }
 
 
 void building_print(const struct Building* building) {
+    printf("Building: %d rooms, entry: ", building->room_count);
+    printf("%s\n", building->room_array[building->entry_room].name);
 
+    bool hasPrinted = false;
+    for (int i=0; i<building->room_count; ++i) {
+        printf("[%d] %s -> ", i, building->room_array[i].name);
+        for (int j=0; j<32; ++j) {
+            if (building->room_array[i].connections[j]==1) {
+                if (hasPrinted) {
+                    printf(", ");
+                }
+                printf("%s", building->room_array[j].name);
+                hasPrinted = true;
+            }
+        }
+        hasPrinted = false;
+        printf("\n");
+    }
 }
 
-
 void building_cleanup(struct Building* building) {
+    if (building == NULL) {
+        return;
+    }
 
+    HunterNode* current = building->hunter_list.head;
+
+    while (current != NULL) {
+        HunterNode* next = current->next;
+        free(current->hunter);
+        free(current);
+        current = next;
+    }
+
+    building->hunter_list.head = NULL;
+    building->hunter_list.tail = NULL;
+}
+
+int hunter_create(struct Building* building, const char* path) {
+    FILE* fd;
+    // open file in read binary mode ("rb")
+    fd = fopen(path, "rb");
+    if (!fd) {
+        return C_ERR_IO;
+    }
+
+    building->hunter_list.head = NULL;
+    building->hunter_list.tail = NULL;
+
+    char name[25];
+
+    while (fread(name, 24, 1, fd) != 0) {
+        Hunter* new_hunter = (Hunter*) malloc(sizeof(Hunter));
+        if (new_hunter == NULL) {
+            return C_ERR_ALLOC;
+        }
+        strncpy(new_hunter->name, name, 24);
+        hunter_append(building, new_hunter);
+    }
+    fclose(fd);
+    return C_OK;
+}
+
+int hunter_append(Building* building, Hunter* hunter) {
+    HunterNode* new_node = (HunterNode*) malloc(sizeof(HunterNode));
+    if (new_node==NULL) {
+        return C_ERR_ALLOC;
+    }
+    new_node->hunter = hunter;
+    new_node->next = NULL;
+
+    if (building->hunter_list.head == NULL) {
+        building->hunter_list.head = new_node;
+        building->hunter_list.tail = new_node;
+    }
+    else {
+        building->hunter_list.tail->next = new_node;
+        building->hunter_list.tail = new_node;
+    }
+    return C_OK;
+}
+
+void hunter_list_print(HunterList* list) {
+    HunterNode* curNode = list->head;
+    while (curNode!=NULL) {
+        printf("%s -> ", curNode->hunter->name);
+        curNode = curNode->next;
+    }
+    printf("NULL\n");
 }

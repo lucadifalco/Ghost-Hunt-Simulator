@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "tools.h"
+#include <stdbool.h>
 
 /*
     Your definitions, structures and function declarations go in this file.
@@ -11,45 +12,50 @@
     them, with these names and parameters. Everything else is yours to design.
 */
 
+typedef struct Van {
+    int num_devices[EVIDENCE_TYPE_COUNT];
+    //the case board?
+} Van;
+
 typedef struct Room {
-    int penis;
+    char name[25];
+    Van* van_ptr;
+    uint8_t index;
+    bool connections[32];
 } Room;
 
-typedef struct Suspect {
-    int h; //placeholder
-} Suspect;
+typedef struct Hunter {
+    char name[25];
+} Hunter;
 
-/* A node in a SuspectList. */
-typedef struct SuspectNode {
-    Suspect* suspect;
-    struct SuspectNode* next;
-} SuspectNode;
+/* A node in a HunterList. */
+typedef struct HunterNode {
+    Hunter* hunter;
+    struct HunterNode* next;
+} HunterNode;
 
-/* A singly linked list of suspects, with head and tail. */
-typedef struct SuspectList {
-    SuspectNode* head;
-    SuspectNode* tail;
-} SuspectList;
+/* A singly linked list of hunters, with head and tail. */
+typedef struct HunterList {
+    HunterNode* head;
+    HunterNode* tail;
+} HunterList;
 
 typedef struct Building {
-    Room roomArray[32]; /* max rooms specified in 2.2. ASK PROF*/
+    Room room_array[32]; /* max rooms specified in 2.2. ASK PROF*/
     int entry_room;
     uint16_t room_count;
-    SuspectList caseFile;
+    HunterList hunter_list;
     int device_count[5]; //five devices
 } Building;
 
-typedef struct Hunter {
-    int penis;
-} Hunter;
 
-typedef struct Van {
-    int num_devices[EVIDENCE_TYPE_COUNT];
-    
-} Van;
+
 
 int  building_load(struct Building* building, const char* path);
 void building_print(const struct Building* building);
 void building_cleanup(struct Building* building);
 
+int hunter_create(struct Building* building, const char* path);
+int hunter_append(Building* building, Hunter* hunter);
+void hunter_list_print(HunterList* list);
 #endif
