@@ -31,6 +31,11 @@ int  building_load(struct Building* building, const char* path) {
 
     for (int b=0; b<building->room_count; ++b) {
         fread(&((building->room_array[b]).name), 24, 1, fd); //working
+        building->room_array[b].index = b;
+        building->room_array[b].evidence = 0; //maybe change to NULL depending on spec
+        building->room_array[b].has_ghost = false;
+        building->room_array[b].hunter_count = 0;
+        // building->room_array[b].van_ptr = 
 
         uint32_t connection_field;
         fread(&connection_field, sizeof(uint32_t), 1, fd); //read connections field

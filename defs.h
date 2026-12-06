@@ -22,10 +22,16 @@ typedef struct Room {
     Van* van_ptr;
     uint8_t index;
     bool connections[32];
+    int hunter_count;
+    enum EvidenceType evidence;
+    bool has_ghost;
 } Room;
 
 typedef struct Hunter {
     char name[25];
+    uint8_t room;
+    int turns_remaining;
+    struct Recorder recorder;
 } Hunter;
 
 /* A node in a HunterList. */
@@ -48,7 +54,12 @@ typedef struct Building {
     int device_count[5]; //five devices
 } Building;
 
-
+typedef struct Ghost {
+    enum GhostType type;
+    uint8_t room;
+    int turns_remaining;
+    struct Recorder recorder;
+} Ghost;
 
 
 int  building_load(struct Building* building, const char* path);
@@ -58,4 +69,11 @@ void building_cleanup(struct Building* building);
 int hunter_create(struct Building* building, const char* path);
 int hunter_append(Building* building, Hunter* hunter);
 void hunter_list_print(HunterList* list);
+
+int ghost_place(Building* building, Ghost* ghost);
+int ghost_turn(Building* building, Ghost* ghost);
+int ghost_haunt(Building* building, Ghost* ghost);
+int ghost_move(Building* building, Ghost* ghost);
+
+
 #endif
