@@ -21,6 +21,7 @@ int main(int argc, char* argv[])
     ghost_place(&building, &mimikyu);
     for (int i=0; i<100; ++i) {
         ghost_move(&building, &mimikyu);
+        ghost_haunt(&building, &mimikyu);
     }
     building_cleanup(&building);
     // TODO: run the drill: sequential, or threaded with --threaded.
