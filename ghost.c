@@ -18,7 +18,7 @@ int ghost_place(Building* building, Ghost* ghost) {
     building->room_array[ghost->room].has_ghost = true;
     printf("Ghost has been placed in %s\n", building->room_array[ghost->room].name);
 
-    return C_ERR_NOT_IMPLEMENTED;
+    return C_OK;
 }
 
 int ghost_move(Building* building, Ghost* ghost) {

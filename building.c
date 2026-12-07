@@ -1,5 +1,4 @@
 #include "defs.h"
-#include "building.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -30,8 +29,8 @@ int  building_load(struct Building* building, const char* path, Van* van) {
         return C_ERR_BAD_INPUT;
     }
 
-    for (int i=8; i<=12; ++i) {
-        building->device_count[8-i] = header[i];
+    for (int i=0; i<=4; ++i) {
+        building->van.num_devices[i] = header[i+8];
     }
 
     for (int b=0; b<building->room_count; ++b) {
@@ -127,6 +126,7 @@ int hunter_create(struct Building* building, const char* path) {
         new_hunter->heading_back = false;
         new_hunter->room = building->entry_room;
         new_hunter->turns_remaining = 67;
+        new_hunter->has_exited = false;
 
         hunter_append(building, new_hunter);
     }

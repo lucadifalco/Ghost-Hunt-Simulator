@@ -1,4 +1,5 @@
-# include "defs.h"
+#include "defs.h"
+#include <stdlib.h>
 
 bool trail_has_room(Hunter* hunter, int room) {
     if (trail_is_empty(hunter)) {
@@ -18,14 +19,6 @@ bool trail_has_room(Hunter* hunter, int room) {
 int trail_append(Hunter* hunter, int room) {
     if (hunter == NULL) {
         return C_ERR_BAD_ARG;
-    }
-
-    // if trail already contains this room
-    if (trail_has_room(hunter, room)) {
-        while (hunter->trail.tail->room != room) {
-            trail_pop(hunter);
-        }
-        return C_OK;
     }
 
     RoomNode* new_node = (RoomNode*) malloc(sizeof(RoomNode));
@@ -67,7 +60,7 @@ int trail_pop(Hunter* hunter) {
     while (cur_node->next != hunter->trail.tail) {
         cur_node = cur_node->next;
     }
-    int return_value = cur_node->room;
+    int return_value = cur_node->next->room;
     cur_node->next = NULL;
     free(hunter->trail.tail);
     hunter->trail.tail = cur_node;
@@ -85,74 +78,140 @@ bool trail_is_empty(Hunter* hunter) {
     return false;
 }
 
-int hunter_move(Building* building, Hunter* hunter, int room) {
+int hunter_move(Building* building, Hunter* hunter, int room) { //takes care of trail looping
     if (building == NULL || hunter == NULL) {
         return C_ERR_BAD_ARG;
     }
 
-    if (room != NULL) { // if moving to a specific room
-        if (!(building->room_array[hunter->room].connections[room])) {
-            return C_ERR_OUT_OF_RANGE;
-        }
-        printf("%s moving from %s to %s\n", hunter->name, building->room_array[hunter->room], building->room_array[room]);
-        building->room_array[room].hunter_count = building->room_array[room].hunter_count - 1;
-        hunter->room = room;
-        building->room_array[room].hunter_count =  building->room_array[room].hunter_count +1;
-    }
-
-    while (true) {
-        int index = tools_rand_int(0,31);
-        if (building->room_array[hunter->room].connections[index]) {
-            printf("%s moving from %s to %s\n", hunter->name, building->room_array[hunter->room].name, building->room_array[index].name);
-            building->room_array[hunter->room].hunter_count = building->room_array[hunter->room].hunter_count - 1;
-            building->room_array[index].hunter_count = building->room_array[index].hunter_count + 1;
-            hunter->room = index;
-
-            break;
+    if (room == -1) { // choose the random room
+        while (true) {
+            room = tools_rand_int(0, building->room_count);
+            if (building->room_array[hunter->room].connections[room]) {
+                break;
+            }
         }
     }
 
-    return trail_append(hunter, hunter->room);
+    if (room < 0 || room >= building->room_count ||
+        !building->room_array[hunter->room].connections[room]) {
+        return C_ERR_OUT_OF_RANGE;
+    }
+    
+    if (!trail_has_room(hunter, room)) {
+        trail_append(hunter, hunter->room);
+    }
+    else {
+        while (true) {
+            int popped = trail_pop(hunter);
+            printf("Hunter %s popped %s off the trail\n", hunter->name, building->room_array[popped].name);
+            if (popped == room) {
+                break;
+            }
+        }
+    }
+    --building->room_array[hunter->room].hunter_count;
+    ++building->room_array[room].hunter_count;
+    hunter->room = room;
+
+    if (hunter->room == building->entry_room) {
+        while (!trail_is_empty(hunter)) {
+            trail_pop(hunter);
+        }
+    }
+
+    return C_OK;
+}
+
+int hunter_exit(Building* building, Hunter* hunter, char* reason) {
+    //clear breadcrumb trail to free memory
+    while (!trail_is_empty(hunter)) {
+        trail_pop(hunter);
+    }
+    hunter->has_exited = true;
+    --building->room_array[hunter->room].hunter_count;
+
+    return C_OK;
 }
 
 int hunter_turn(Building* building, Hunter* hunter) {
     if (building->room_array[hunter->room].has_ghost) { // fear rises if ghost is here
         ++hunter->fear;
     }
-
-    if (hunter->fear >= hunter->fear_limit) { // hunter is too scared, exits
-        //go through the breadcrumb trail and free every node
-        RoomNode* cur_node = hunter->trail.head;
-        RoomNode* prev_node;
-        while (cur_node != NULL) {
-            prev_node = cur_node;
-            cur_node = cur_node->next;
-            free(prev_node);
-        }
-        building->room_array[hunter->room].hunter_count = building->room_array[hunter->room].hunter_count -1;
-        hunter
+    
+    if (hunter->turns_remaining == 0) { // dawn?
+        hunter_exit(building, hunter, "dawn");
+        return C_OK;
+    }
+    else if (hunter->fear >= hunter->fear_limit) { // too scared?
+        hunter_exit(building, hunter, "afraid");
         return C_OK;
     }
 
-    if (hunter->room == building->entry_room && (hunter->device = 0 || hunter->heading_back)) { // at the van?
+    // if at van (entry) and either has no device or has something to report
+    if (hunter->room == building->entry_room && (hunter->device==0 || hunter->heading_back==true)) { 
+        hunter->heading_back = false;
+        
+        //report what was found. if nothing was found, nothing changes
         building->van.case_board = building->van.case_board | hunter->evidence;
-        if (evidence_identifies_ghost(building->van.case_board, building->ghost->type)) {
-            hunter->turns_remaining = 0;
+        hunter->evidence = 0;
+
+        //solved?
+        enum GhostType identified;
+        if (evidence_identifies_ghost(building->van.case_board, &identified) && identified == building->ghost->type) {
+            printf("%s solved it! Type: %s\n", hunter->name, ghost_to_string(building->ghost->type));
+            hunter_exit(building, hunter, "solved");
             return C_OK;
         }
-    }
-    
-    if (building->ghost->turns_remaining < 1) {
-        while (!trail_is_empty(hunter)) {
-            hunter_move(building, hunter, trail_pop(hunter));
+
+        // swap: return its device
+        if (hunter->device != EV_NONE) {
+            ++building->van.num_devices[evidence_index(hunter->device)];
         }
-        // put function to exit the building from the entrance to the van
+        hunter->device = EV_NONE;
+
+        //swap: try to take another device
+        if (building->van.num_devices[0] +            
+        building->van.num_devices[1] +
+        building->van.num_devices[2] +
+        building->van.num_devices[3] +
+        building->van.num_devices[4] > 0) {
+            while (true) {
+                int index = tools_rand_int(0,5);
+                if (building->van.num_devices[index]>0) {
+                    hunter->device = 1<<index;
+                    --building->van.num_devices[index];
+                    printf("%s took %s\n", hunter->name, evidence_to_string(1<<index));
+                    break;
+                }
+            }
+        }
     }
 
+    // holding a device?
+    if (hunter->device != 0) {
+        //use device
+        if (!hunter->heading_back) {
+            hunter->evidence = hunter->device & building->room_array[hunter->room].evidence;
+        }
 
-    
-    
+        //if something was found
+        if (hunter->evidence != 0) {
+            //clear the room's evidence
+            building->room_array[hunter->room].evidence &= ~hunter->evidence;
+            hunter->heading_back = true;
+        }
 
+        if (!hunter->heading_back) {
+            hunter_move(building, hunter, -1);
+        }
+        else {
+            if (!trail_is_empty(hunter)) {
+                hunter_move(building, hunter, hunter->trail.tail->room);
+            }
+        }
 
-    return C_ERR_NOT_IMPLEMENTED;
+    }
+
+    --hunter->turns_remaining;
+    return C_OK;
 }

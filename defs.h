@@ -48,6 +48,7 @@ typedef struct Hunter {
     int fear_limit;
     Trail trail;
     bool heading_back;
+    bool has_exited;
 } Hunter;
 
 /* A node in a HunterList. */
@@ -62,6 +63,13 @@ typedef struct HunterList {
     HunterNode* tail;
 } HunterList;
 
+typedef struct Ghost {
+    enum GhostType type;
+    uint8_t room;
+    int turns_remaining;
+    struct Recorder recorder;
+} Ghost;
+
 typedef struct Building {
     Room room_array[32]; /* max rooms specified in 2.2. ASK PROF*/
     int entry_room;
@@ -71,13 +79,6 @@ typedef struct Building {
     int device_count[5]; //five devices
     Ghost* ghost;
 } Building;
-
-typedef struct Ghost {
-    enum GhostType type;
-    uint8_t room;
-    int turns_remaining;
-    struct Recorder recorder;
-} Ghost;
 
 
 int  building_load(struct Building* building, const char* path, Van* van);
@@ -94,7 +95,7 @@ int ghost_turn(Building* building, Ghost* ghost);
 int ghost_haunt(Building* building, Ghost* ghost);
 int ghost_move(Building* building, Ghost* ghost);
 
-int hunter_move(Building* building, Hunter* hunter, bool random);
+int hunter_move(Building* building, Hunter* hunter, int room);
 int hunter_turn(Building* building, Hunter* hunter);
 
 int trail_append(Hunter* hunter, int room);
