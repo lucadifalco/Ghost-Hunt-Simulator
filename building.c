@@ -3,7 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-int  building_load(struct Building* building, const char* path) {
+int  building_load(struct Building* building, const char* path, Van* van) {
     FILE* fd;
     // open file in read binary mode ("rb")
     fd = fopen(path, "rb");
@@ -26,16 +26,22 @@ int  building_load(struct Building* building, const char* path) {
     building->entry_room = header[5];
     building->room_count = (header[6] | (header[7] << 8));
     if (building->room_count>32 || building->room_count<=0 || building->entry_room>=building->room_count) {
+        fclose(fd);
         return C_ERR_BAD_INPUT;
     }
 
+    for (int i=8; i<=12; ++i) {
+        building->device_count[8-i] = header[i];
+    }
+
     for (int b=0; b<building->room_count; ++b) {
-        fread(&((building->room_array[b]).name), 24, 1, fd); //working
+        fread(&((building->room_array[b]).name), 24, 1, fd);
+        building->room_array[b].name[24] = '\0';
         building->room_array[b].index = b;
         building->room_array[b].evidence = 0;
         building->room_array[b].has_ghost = false;
         building->room_array[b].hunter_count = 0;
-        // building->room_array[b].van_ptr = 
+        building->room_array[b].van_ptr = NULL;
 
         uint32_t connection_field;
         fread(&connection_field, sizeof(uint32_t), 1, fd); //read connections field
@@ -114,6 +120,14 @@ int hunter_create(struct Building* building, const char* path) {
             return C_ERR_ALLOC;
         }
         strncpy(new_hunter->name, name, 24);
+        new_hunter->device = 0;
+        new_hunter->evidence = 0;
+        new_hunter->fear = 0;
+        new_hunter->fear_limit = 67; //TODO: chance later
+        new_hunter->heading_back = false;
+        new_hunter->room = building->entry_room;
+        new_hunter->turns_remaining = 67;
+
         hunter_append(building, new_hunter);
     }
     fclose(fd);

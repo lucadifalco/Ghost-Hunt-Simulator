@@ -26,7 +26,9 @@ int ghost_move(Building* building, Ghost* ghost) {
         return C_ERR_BAD_ARG;
     }
 
-    // TODO: check if hunter is in the room
+    if (building->room_array[ghost->room].hunter_count > 0) {
+        return C_OK;
+    }
 
     while (true) {
         int index = tools_rand_int(0, 31);

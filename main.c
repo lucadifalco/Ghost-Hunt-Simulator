@@ -12,8 +12,11 @@ int main(int argc, char* argv[])
     // TODO: load the building, then the crew, then place the ghost.
     Building building;
     Ghost mimikyu;
+    Van van;
 
-    building_load(&building, argv[1]);
+    building.ghost = &mimikyu;
+
+    building_load(&building, argv[1], &van);
     building_print(&building);
     hunter_create(&building, argv[2]);
     hunter_list_print(&(building.hunter_list));
