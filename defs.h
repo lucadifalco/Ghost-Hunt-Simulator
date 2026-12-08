@@ -49,6 +49,7 @@ typedef struct Hunter {
     Trail trail;
     bool heading_back;
     bool has_exited;
+    enum ExitReason exit_reason;
 } Hunter;
 
 /* A node in a HunterList. */
@@ -81,14 +82,14 @@ typedef struct Building {
 } Building;
 
 
-int  building_load(struct Building* building, const char* path, Van* van);
+int  building_load(struct Building* building, const char* path);
 void building_print(const struct Building* building);
 void building_cleanup(struct Building* building);
 
 int hunter_create(struct Building* building, const char* path);
 int hunter_append(Building* building, Hunter* hunter);
 void hunter_list_print(HunterList* list);
-int hunter_exit(Building* building, Hunter* hunter, char* reason);
+int hunter_exit(Building* building, Hunter* hunter, enum ExitReason reason);
 
 int ghost_place(Building* building, Ghost* ghost);
 int ghost_turn(Building* building, Ghost* ghost);

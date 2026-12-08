@@ -2,7 +2,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-int  building_load(struct Building* building, const char* path, Van* van) {
+int  building_load(struct Building* building, const char* path) {
     FILE* fd;
     // open file in read binary mode ("rb")
     fd = fopen(path, "rb");
@@ -33,6 +33,8 @@ int  building_load(struct Building* building, const char* path, Van* van) {
         building->van.num_devices[i] = header[i+8];
     }
 
+    building->van.case_board = EV_NONE;
+
     for (int b=0; b<building->room_count; ++b) {
         fread(&((building->room_array[b]).name), 24, 1, fd);
         building->room_array[b].name[24] = '\0';
@@ -53,7 +55,7 @@ int  building_load(struct Building* building, const char* path, Van* van) {
             }
         }
     }
-
+    building->room_array[building->entry_room].van_ptr = &building->van;
     // close the file
     fclose(fd);
 
@@ -112,6 +114,7 @@ int hunter_create(struct Building* building, const char* path) {
     building->hunter_list.tail = NULL;
 
     char name[25];
+    int hunter_id = 0;
 
     while (fread(name, 24, 1, fd) != 0) {
         Hunter* new_hunter = (Hunter*) malloc(sizeof(Hunter));
@@ -122,13 +125,21 @@ int hunter_create(struct Building* building, const char* path) {
         new_hunter->device = 0;
         new_hunter->evidence = 0;
         new_hunter->fear = 0;
-        new_hunter->fear_limit = 67; //TODO: chance later
         new_hunter->heading_back = false;
         new_hunter->room = building->entry_room;
-        new_hunter->turns_remaining = 67;
+        new_hunter->turns_remaining = 100;
         new_hunter->has_exited = false;
+        new_hunter->trail.head = NULL;
+        new_hunter->trail.tail = NULL;
 
         hunter_append(building, new_hunter);
+
+        if (recorder_open(&new_hunter->recorder, ENTITY_HUNTER, hunter_id) != C_OK) {
+            fclose(fd);
+            return C_ERR_IO;
+        }
+        record_event(&new_hunter->recorder, REC_INIT, new_hunter->room, 0);
+        hunter_id++;
     }
     fclose(fd);
     return C_OK;

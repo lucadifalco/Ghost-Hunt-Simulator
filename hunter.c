@@ -97,21 +97,25 @@ int hunter_move(Building* building, Hunter* hunter, int room) { //takes care of 
         return C_ERR_OUT_OF_RANGE;
     }
     
-    if (!trail_has_room(hunter, room)) {
-        trail_append(hunter, hunter->room);
-    }
-    else {
-        while (true) {
-            int popped = trail_pop(hunter);
-            printf("Hunter %s popped %s off the trail\n", hunter->name, building->room_array[popped].name);
-            if (popped == room) {
-                break;
-            }
+    if (!hunter->heading_back) {
+        int status = trail_append(hunter, hunter->room);
+        if (status != C_OK) {
+            return status;
         }
     }
-    --building->room_array[hunter->room].hunter_count;
-    ++building->room_array[room].hunter_count;
+    else {
+        trail_pop(hunter);
+    }
+
+    record_event(&hunter->recorder, REC_LEAVE, hunter->room, 0);
+
+    building->room_array[hunter->room].hunter_count--;
+
     hunter->room = room;
+
+    building->room_array[hunter->room].hunter_count++;
+
+    record_event(&hunter->recorder, REC_ENTER, hunter->room, hunter->heading_back);
 
     if (hunter->room == building->entry_room) {
         while (!trail_is_empty(hunter)) {
@@ -122,14 +126,17 @@ int hunter_move(Building* building, Hunter* hunter, int room) { //takes care of 
     return C_OK;
 }
 
-int hunter_exit(Building* building, Hunter* hunter, char* reason) {
+int hunter_exit(Building* building, Hunter* hunter, enum ExitReason reason) {
     //clear breadcrumb trail to free memory
     while (!trail_is_empty(hunter)) {
         trail_pop(hunter);
     }
+    hunter->exit_reason = reason;
     hunter->has_exited = true;
     --building->room_array[hunter->room].hunter_count;
 
+    record_event(&hunter->recorder, REC_EXIT, hunter->room, reason);
+    recorder_close(&hunter->recorder);
     return C_OK;
 }
 
@@ -139,11 +146,11 @@ int hunter_turn(Building* building, Hunter* hunter) {
     }
     
     if (hunter->turns_remaining == 0) { // dawn?
-        hunter_exit(building, hunter, "dawn");
+        hunter_exit(building, hunter, EXIT_DAWN);
         return C_OK;
     }
     else if (hunter->fear >= hunter->fear_limit) { // too scared?
-        hunter_exit(building, hunter, "afraid");
+        hunter_exit(building, hunter, EXIT_AFRAID);
         return C_OK;
     }
 
@@ -153,18 +160,19 @@ int hunter_turn(Building* building, Hunter* hunter) {
         
         //report what was found. if nothing was found, nothing changes
         building->van.case_board = building->van.case_board | hunter->evidence;
-        hunter->evidence = 0;
+        record_event(&hunter->recorder, REC_REPORT, hunter->room, hunter->evidence);
+        hunter->evidence = EV_NONE;
 
         //solved?
         enum GhostType identified;
         if (evidence_identifies_ghost(building->van.case_board, &identified) && identified == building->ghost->type) {
-            printf("%s solved it! Type: %s\n", hunter->name, ghost_to_string(building->ghost->type));
-            hunter_exit(building, hunter, "solved");
+            hunter_exit(building, hunter, EXIT_EVIDENCE);
             return C_OK;
         }
 
         // swap: return its device
         if (hunter->device != EV_NONE) {
+            record_event(&hunter->recorder, REC_RETURN, hunter->room, hunter->device);
             ++building->van.num_devices[evidence_index(hunter->device)];
         }
         hunter->device = EV_NONE;
@@ -180,7 +188,7 @@ int hunter_turn(Building* building, Hunter* hunter) {
                 if (building->van.num_devices[index]>0) {
                     hunter->device = 1<<index;
                     --building->van.num_devices[index];
-                    printf("%s took %s\n", hunter->name, evidence_to_string(1<<index));
+                    record_event(&hunter->recorder, REC_CHECKOUT, hunter->room, hunter->device);
                     break;
                 }
             }
@@ -188,30 +196,33 @@ int hunter_turn(Building* building, Hunter* hunter) {
     }
 
     // holding a device?
-    if (hunter->device != 0) {
-        //use device
+    if (hunter->device != EV_NONE) {
         if (!hunter->heading_back) {
-            hunter->evidence = hunter->device & building->room_array[hunter->room].evidence;
-        }
+            record_event(&hunter->recorder, REC_READ,
+                        hunter->room, hunter->device);
 
-        //if something was found
-        if (hunter->evidence != 0) {
-            //clear the room's evidence
-            building->room_array[hunter->room].evidence &= ~hunter->evidence;
-            hunter->heading_back = true;
+            hunter->evidence = hunter->device &
+                building->room_array[hunter->room].evidence;
+
+            if (hunter->evidence != EV_NONE) {
+                building->room_array[hunter->room].evidence &= ~hunter->evidence;
+
+                record_event(&hunter->recorder, REC_FOUND,
+                            hunter->room, hunter->evidence);
+
+                hunter->heading_back = true;
+            }
         }
 
         if (!hunter->heading_back) {
             hunter_move(building, hunter, -1);
         }
-        else {
-            if (!trail_is_empty(hunter)) {
-                hunter_move(building, hunter, hunter->trail.tail->room);
-            }
+        else if (!trail_is_empty(hunter)) {
+            hunter_move(building, hunter, hunter->trail.tail->room);
         }
-
     }
 
     --hunter->turns_remaining;
+    record_end_turn(&hunter->recorder);
     return C_OK;
 }
